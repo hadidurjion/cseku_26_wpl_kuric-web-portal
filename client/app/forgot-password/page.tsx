@@ -8,17 +8,17 @@ import AuthShell from "@/components/AuthShell";
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
-  const [resetToken, setResetToken] = useState("");
+  const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setResetToken("");
+    setMessage("");
     setLoading(true);
     try {
       const result = await forgotPassword(email);
-      if (result.resetToken) setResetToken(result.resetToken);
+      setMessage(result.message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -37,21 +37,9 @@ export default function ForgotPasswordPage() {
         </div>
       )}
 
-      {resetToken ? (
-        <div className="space-y-3">
-          <div className="rounded-lg border border-teal bg-teal-tint text-teal-dark px-4 py-3 text-sm">
-            In a production system this link would be emailed to you. For
-            this demo, here is your reset token:
-          </div>
-          <div className="bg-[#F0EEE6] rounded-lg px-3 py-2 text-xs font-mono break-all">
-            {resetToken}
-          </div>
-          <Link
-            href={`/reset-password?token=${resetToken}`}
-            className="inline-block bg-teal hover:bg-teal-dark text-white text-sm font-semibold rounded-lg px-4 py-2.5 transition-colors"
-          >
-            Continue to reset password
-          </Link>
+      {message ? (
+        <div className="rounded-lg border border-teal bg-teal-tint text-teal-dark px-4 py-3 text-sm">
+          {message}
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">

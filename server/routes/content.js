@@ -1,16 +1,20 @@
-﻿const tenantCtx = require('../middleware/tenantCtx');
-const express = require('express');
+﻿const express = require('express');
 const router = express.Router();
 const Content = require('../models/Content');
 const authMiddleware = require('../middleware/authMiddleware');
-const multer = require('multer');
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, 'uploads/'),
-    filename: (req, file, cb) =>
-      cb(null, `${Date.now()}-thumb-${file.originalname.replace(/\s+/g, '_')}`),
-  }),
-});
+const { makeUpload, IMAGES } = require('../middleware/upload');
+const upload = makeUpload({ prefix: 'thumb', types: IMAGES });
+
+// Only these fields come from the request. institutionId, createdBy and image never do.
+const FIELDS = ['type', 'title', 'description', 'date', 'location', 'authors', 'year', 'category', 'status'];
+function contentData(req) {
+  const data = {};
+  FIELDS.forEach((k) => {
+    if (req.body?.[k] !== undefined) data[k] = req.body[k];
+  });
+  if (req.file) data.image = req.file.filename;
+  return data;
+}
 
 function requireOfficer(req, res, next) {
   if (req.user.role !== 'officer') {
@@ -32,11 +36,9 @@ router.get('/', async (req, res) => {
 });
 
 // POST create content (officer only)
-router.post('/', authMiddleware, requireOfficer, upload.single('image'), tenantCtx, async (req, res) => {
+router.post('/', authMiddleware, requireOfficer, upload.single('image'), async (req, res) => {
   try {
-    const data = { ...req.body, createdBy: req.user.id };
-    if (req.file) data.image = req.file.filename;
-    const item = await Content.create(data);
+    const item = await Content.create({ ...contentData(req), createdBy: req.user.id });
     res.status(201).json({ message: 'Content created', item });
   } catch (err) {
     console.error(err);
@@ -44,11 +46,9 @@ router.post('/', authMiddleware, requireOfficer, upload.single('image'), tenantC
   }
 });
 
-router.put('/:id', authMiddleware, requireOfficer, upload.single('image'), tenantCtx, async (req, res) => {
+router.put('/:id', authMiddleware, requireOfficer, upload.single('image'), async (req, res) => {
   try {
-    const data = { ...req.body };
-    if (req.file) data.image = req.file.filename;
-    const item = await Content.findByIdAndUpdate(req.params.id, data, { new: true });
+    const item = await Content.findByIdAndUpdate(req.params.id, contentData(req), { new: true, runValidators: true });
     if (!item) return res.status(404).json({ message: 'Content not found' });
     res.json({ message: 'Content updated', item });
   } catch (err) {

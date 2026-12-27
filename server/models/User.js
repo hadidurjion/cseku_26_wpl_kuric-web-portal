@@ -40,6 +40,10 @@ const userSchema = new mongoose.Schema({
   phone: { type: String, default: '' },
   researchInterests: { type: String, default: '' },
   profileLink: { type: String, default: '' },
+  // Goes up when the password changes, which ends all older sessions
+  tokenVersion: { type: Number, default: 0, select: false },
+  resetTokenHash: { type: String, select: false },
+  resetTokenExpires: { type: Date, select: false },
 }, { timestamps: true });
 
 userSchema.index({ institutionId: 1, email: 1 }, { unique: true });

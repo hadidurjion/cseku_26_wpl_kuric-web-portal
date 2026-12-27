@@ -5,7 +5,7 @@ import { useRouter, useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { getToken, getStoredUser } from "@/lib/auth";
-import { getProposalDetail, submitDecision, ProposalDetail } from "@/lib/api";
+import { downloadFile, getProposalDetail, submitDecision, ProposalDetail } from "@/lib/api";
 
 export default function ReviewProposalPage() {
   const router = useRouter();
@@ -185,16 +185,18 @@ export default function ReviewProposalPage() {
               </div>
               <div className="space-y-1.5">
                 {proposal.attachments.map((file) => (
-                  <a
+                  <button
                     key={file.filename}
-                    href={"http://localhost:5000/api/files/" + encodeURIComponent(file.filename)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download
+                    type="button"
+                    onClick={() =>
+                      downloadFile(file.filename, file.originalName, getToken() || "").catch((err) =>
+                        alert(err.message)
+                      )
+                    }
                     className="flex items-center gap-2 text-sm text-teal-dark font-semibold hover:underline"
                   >
                     📎 {file.originalName}
-                  </a>
+                  </button>
                 ))}
               </div>
             </div>

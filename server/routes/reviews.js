@@ -202,16 +202,16 @@ const bcrypt = require('bcryptjs');
 router.patch('/users/:id/reset-password', authMiddleware, requireRole('officer'), async (req, res) => {
   try {
     const { newPassword } = req.body;
-    if (!newPassword || newPassword.length < 6) {
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { password: hashedPassword },
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.id, role: { $ne: 'superadmin' } },
+      { $set: { password: hashedPassword }, $inc: { tokenVersion: 1 } },
       { new: true }
     ).select('-password');
 
@@ -229,7 +229,7 @@ module.exports = router;
 // GET all users (officer only)
 router.get('/users', authMiddleware, requireRole('officer'), async (req, res) => {
   try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
+    const users = await User.find({ role: { $ne: 'superadmin' } }).select('-password').sort({ createdAt: -1 });
     res.json({ users });
   } catch (err) {
     console.error(err);
@@ -246,8 +246,8 @@ router.patch('/users/:id/role', authMiddleware, requireRole('officer'), async (r
       return res.status(400).json({ message: 'Invalid role' });
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.id, role: { $ne: 'superadmin' } },
       { role },
       { new: true }
     ).select('-password');
@@ -267,8 +267,14 @@ router.patch('/users/:id/role', authMiddleware, requireRole('officer'), async (r
 router.patch('/users/:id/status', authMiddleware, requireRole('officer'), async (req, res) => {
   try {
     const { active } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
+    if (typeof active !== 'boolean') {
+      return res.status(400).json({ message: 'Invalid status' });
+    }
+    if (!active && req.params.id === req.user.id) {
+      return res.status(400).json({ message: 'You cannot disable your own account' });
+    }
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.id, role: { $ne: 'superadmin' } },
       { active },
       { new: true }
     ).select('-password');

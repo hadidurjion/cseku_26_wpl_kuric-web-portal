@@ -1,27 +1,18 @@
-﻿const tenantCtx = require('../middleware/tenantCtx');
-const express = require('express');
-const multer = require('multer');
-const path = require('path');
+﻿const express = require('express');
 const router = express.Router();
 const Proposal = require('../models/Proposal');
 const authMiddleware = require('../middleware/authMiddleware');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
+const { makeUpload, DOCUMENTS } = require('../middleware/upload');
 
-// Multer setup â€” files saved to /uploads folder
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, 'uploads/'),
-  filename: (req, file, cb) => {
-    cb(null, `${Date.now()}-${file.originalname}`);
-  },
-});
-const upload = multer({ storage });
+const upload = makeUpload({ prefix: 'doc', types: DOCUMENTS });
 
 // CREATE proposal (draft or submit)
 router.post(
   '/',
   authMiddleware,
-  upload.array('attachments', 5), tenantCtx,
+  upload.array('attachments', 5),
   async (req, res) => {
     try {
       const { title, abstract, objectives, budget, timeline, coResearchers, isDraft } =

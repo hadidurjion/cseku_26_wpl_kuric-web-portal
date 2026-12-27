@@ -1,20 +1,12 @@
-﻿const tenantCtx = require('../middleware/tenantCtx');
-const express = require('express');
+﻿const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const multer = require('multer');
 const router = express.Router();
 const GalleryImage = require('../models/GalleryImage');
 const authMiddleware = require('../middleware/authMiddleware');
+const { makeUpload, IMAGES } = require('../middleware/upload');
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, 'uploads/'),
-    filename: (req, file, cb) =>
-      cb(null, `${Date.now()}-gal-${file.originalname.replace(/\s+/g, '_')}`),
-  }),
-  fileFilter: (req, file, cb) => cb(null, file.mimetype.startsWith('image/')),
-});
+const upload = makeUpload({ prefix: 'gal', types: IMAGES });
 
 function requireOfficer(req, res, next) {
   if (req.user.role !== 'officer') {
@@ -33,7 +25,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', authMiddleware, requireOfficer, upload.array('images', 20), tenantCtx, async (req, res) => {
+router.post('/', authMiddleware, requireOfficer, upload.array('images', 20), async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ message: 'Please choose at least one image' });

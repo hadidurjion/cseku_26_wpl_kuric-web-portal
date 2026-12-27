@@ -146,6 +146,7 @@ export default function MyFundedProjectDetailPage() {
                   />
                   <input
                     type="file"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
                     onChange={(e) =>
                       setFiles({ ...files, [inst._id]: e.target.files?.[0] || null })
                     }

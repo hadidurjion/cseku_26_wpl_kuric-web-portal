@@ -1,19 +1,14 @@
 ﻿const Institution = require('../models/Institution');
-const tenantCtx = require('../middleware/tenantCtx');
 const express = require('express');
-const multer = require('multer');
 const router = express.Router();
 const FundedProject = require('../models/FundedProject');
 const Proposal = require('../models/Proposal');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const authMiddleware = require('../middleware/authMiddleware');
+const { makeUpload, REPORTS } = require('../middleware/upload');
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, 'uploads/'),
-  filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
-});
-const upload = multer({ storage });
+const upload = makeUpload({ prefix: 'report', types: REPORTS });
 
 function requireOfficer(req, res, next) {
   if (req.user.role !== 'officer') {
@@ -152,7 +147,7 @@ router.get('/mine/list', authMiddleware, async (req, res) => {
 router.post(
   '/:id/installments/:installmentId/report',
   authMiddleware,
-  upload.single('reportFile'), tenantCtx,
+  upload.single('reportFile'),
   async (req, res) => {
     try {
       const project = await FundedProject.findById(req.params.id);
