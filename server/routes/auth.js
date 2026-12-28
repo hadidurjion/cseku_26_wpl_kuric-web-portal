@@ -1,17 +1,19 @@
-﻿const tenantCtx = require('../middleware/tenantCtx');
-const Institution = require('../models/Institution');
+﻿const Institution = require('../models/Institution');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const router = express.Router();
 const User = require('../models/User');
-const multer = require('multer');
-const avatarUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, 'uploads/'),
-    filename: (req, file, cb) => cb(null, `${Date.now()}-avatar-${file.originalname}`),
-  }),
-});
+const crypto = require('crypto');
+const authMiddleware = require('../middleware/authMiddleware');
+const mailer = require('../services/mailer');
+const { makeUpload, IMAGES } = require('../middleware/upload');
+const { loginLimits, forgotLimits, resetLimits } = require('../middleware/rateLimits');
+const avatarUpload = makeUpload({ prefix: 'avatar', types: IMAGES });
+
+const MIN_PASSWORD = 6;
+const isText = (...values) => values.every((v) => typeof v === 'string' && v !== '');
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 router.post('/register', async (req, res) => {
   try {
@@ -19,8 +21,11 @@ router.post('/register', async (req, res) => {
     const inst = await Institution.findOne({ slug: (institution || req.headers['x-institution'] || 'ku').toLowerCase(), status: 'Active' });
     if (!inst) return res.status(400).json({ message: 'Institution not found' });
 
-    if (!name || !email || !password) {
+    if (!isText(name, email, password)) {
       return res.status(400).json({ message: 'Name, email and password are required' });
+    }
+    if (password.length < MIN_PASSWORD) {
+      return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD} characters` });
     }
 
     const existingUser = await User.findOne({ email, institutionId: inst._id });
@@ -50,17 +55,17 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimits, async (req, res) => {
   try {
     const { email, password, institution } = req.body;
     const inst = await Institution.findOne({ slug: (institution || req.headers['x-institution'] || 'ku').toLowerCase(), status: 'Active' });
     if (!inst) return res.status(400).json({ message: 'Institution not found' });
 
-    if (!email || !password) {
+    if (!isText(email, password)) {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email, institutionId: inst._id });
+    const user = await User.findOne({ email, institutionId: inst._id }).select('+tokenVersion');
     if (!user) {
       return res.status(400).json({ message: 'Invalid email or password' });
     }
@@ -70,8 +75,12 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ message: 'Invalid email or password' });
     }
 
+    if (user.active === false) {
+      return res.status(403).json({ message: 'This account is disabled. Please contact your RIC officer.' });
+    }
+
     const token = jwt.sign(
-      { id: user._id, role: user.role, institutionId: user.institutionId },
+      { id: user._id, role: user.role, institutionId: user.institutionId, v: user.tokenVersion || 0 },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -88,62 +97,72 @@ router.post('/login', async (req, res) => {
 });
 
 
-const crypto = require('crypto');
+// Creates a one-time reset link and emails it. Runs after the response is sent, so
+// neither the answer nor its timing shows whether the email has an account.
+async function sendResetLink(email, institutionId) {
+  const user = await User.findOne({ email, institutionId });
+  if (!user || user.active === false) return;
 
-// In-memory store for reset tokens (fine for academic/demo project)
-const resetTokens = {};
+  const token = crypto.randomBytes(32).toString('hex');
+  await User.updateOne(
+    { _id: user._id },
+    { resetTokenHash: sha256(token), resetTokenExpires: new Date(Date.now() + 15 * 60 * 1000) }
+  );
 
-// POST forgot password - generates a reset token
-router.post('/forgot-password', async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ message: 'Email is required' });
-    }
+  const inst = await Institution.findById(institutionId).select('slug');
+  const link = new URL('/reset-password', process.env.APP_URL || 'http://localhost:3000');
+  link.searchParams.set('token', token);
+  link.searchParams.set('ric', inst.slug);
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      // Don't reveal whether the email exists, for security
-      return res.json({
-        message: 'If that email is registered, a reset link has been generated.',
-      });
-    }
-
-    const token = crypto.randomBytes(20).toString('hex');
-    resetTokens[token] = {
-      userId: user._id.toString(),
-      expires: Date.now() + 15 * 60 * 1000, // 15 minutes
-    };
-
-    // In production this would be emailed. For this project, we return it directly.
-    res.json({
-      message: 'Reset token generated.',
-      resetToken: token,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: 'Server error generating reset token' });
+  if (mailer.isConfigured()) {
+    await mailer.sendPasswordReset(user.email, link.href);
+  } else if (process.env.NODE_ENV !== 'production') {
+    console.log(`Email is not set up. Password reset link for ${user.email}: ${link.href}`);
   }
+}
+
+// POST forgot password - emails a reset link
+router.post('/forgot-password', forgotLimits, (req, res) => {
+  const { email } = req.body;
+  if (!isText(email)) {
+    return res.status(400).json({ message: 'Email is required' });
+  }
+
+  res.json({
+    message: mailer.isConfigured()
+      ? 'If that email is registered, a reset link has been sent to it. The link works for 15 minutes.'
+      : 'Reset emails are not available yet. Please ask your RIC officer to reset your password.',
+  });
+  sendResetLink(email, req.institutionId).catch((err) => console.error('Password reset error:', err.message));
 });
 
 // POST reset password using the token
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', resetLimits, async (req, res) => {
   try {
     const { token, newPassword } = req.body;
-    if (!token || !newPassword) {
+    if (!isText(token, newPassword)) {
       return res.status(400).json({ message: 'Token and new password are required' });
     }
-
-    const record = resetTokens[token];
-    if (!record || record.expires < Date.now()) {
-      return res.status(400).json({ message: 'Invalid or expired reset token' });
+    if (newPassword.length < MIN_PASSWORD) {
+      return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD} characters` });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(newPassword, salt);
-
-    await User.findByIdAndUpdate(record.userId, { password: hashedPassword });
-    delete resetTokens[token];
+    const password = await bcrypt.hash(newPassword, 10);
+    const user = await User.findOneAndUpdate(
+      {
+        resetTokenHash: sha256(token),
+        resetTokenExpires: { $gt: new Date() },
+        institutionId: { $exists: true }, // the link itself identifies the account, in any institution
+      },
+      {
+        $set: { password },
+        $unset: { resetTokenHash: 1, resetTokenExpires: 1 },
+        $inc: { tokenVersion: 1 },
+      }
+    );
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid or expired reset token' });
+    }
 
     res.json({ message: 'Password reset successful. You can now log in.' });
   } catch (err) {
@@ -151,7 +170,6 @@ router.post('/reset-password', async (req, res) => {
     res.status(500).json({ message: 'Server error resetting password' });
   }
 });
-const authMiddleware = require('../middleware/authMiddleware');
 
 // GET logged-in user's own profile
 router.get('/me', authMiddleware, async (req, res) => {
@@ -189,7 +207,7 @@ router.patch('/me', authMiddleware, async (req, res) => {
   }
 });
 
-router.post('/me/avatar', authMiddleware, avatarUpload.single('avatar'), tenantCtx, async (req, res) => {
+router.post('/me/avatar', authMiddleware, avatarUpload.single('avatar'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No image uploaded' });

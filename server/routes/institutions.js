@@ -42,6 +42,9 @@ router.post('/register', async (req, res) => {
     if (!name || !shortName || !slug || !directorName || !directorEmail || !password) {
       return res.status(400).json({ message: 'All required fields must be filled' });
     }
+    if (typeof directorEmail !== 'string' || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    }
     const s = String(slug).toLowerCase().trim();
     if (!/^[a-z0-9-]{2,20}$/.test(s) || RESERVED.includes(s)) {
       return res.status(400).json({ message: 'Short address must be 2-20 letters, numbers or hyphens' });

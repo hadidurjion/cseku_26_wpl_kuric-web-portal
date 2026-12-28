@@ -39,7 +39,7 @@ router.get('/dashboard', authMiddleware, requireRole('officer'), async (req, res
 // GET all users (for role management)
 router.get('/users', authMiddleware, requireRole('officer'), async (req, res) => {
   try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
+    const users = await User.find({ role: { $ne: 'superadmin' } }).select('-password').sort({ createdAt: -1 });
     res.json({ users });
   } catch (err) {
     console.error(err);
@@ -56,8 +56,8 @@ router.patch('/users/:id/role', authMiddleware, requireRole('officer'), async (r
       return res.status(400).json({ message: 'Invalid role' });
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.id, role: { $ne: 'superadmin' } },
       { role },
       { new: true }
     ).select('-password');

@@ -238,7 +238,7 @@ export default function NewProposalPage() {
 
           <div>
             <label className="block text-sm font-medium text-ink mb-1">
-              Attachments (PDF/DOC)
+              Attachments (PDF/DOC, up to 5 files, 10 MB each)
             </label>
             <input
               type="file"

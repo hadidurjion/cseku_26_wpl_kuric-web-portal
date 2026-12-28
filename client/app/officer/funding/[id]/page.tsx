@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { getToken, getStoredUser } from "@/lib/auth";
 import {
+  downloadFile,
   getFundedProject,
   releaseInstallment,
   addInstallment,
@@ -294,12 +295,17 @@ export default function FundingDetailPage() {
                   <p className="text-sm text-ink mb-2">{inst.reportText}</p>
                 )}
                 {inst.reportFile && (
-                  <a
-                    href={"http://localhost:5000/api/files/" + encodeURIComponent(inst.reportFile)}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadFile(inst.reportFile!, inst.reportFile!, getToken() || "").catch((err) =>
+                        setError(err.message)
+                      )
+                    }
                     className="text-sm text-teal-dark font-semibold hover:underline block mb-2"
                   >
-                    📎 View attached file
-                  </a>
+                    📎 Download attached file
+                  </button>
                 )}
 
                 {inst.status !== "Released" &&

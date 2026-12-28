@@ -17,6 +17,7 @@ const inquiryRoutes = require('./routes/inquiries');
 const fundingRoutes = require('./routes/funding');
 const staffRoutes = require('./routes/staff');
 const galleryRoutes = require('./routes/gallery');
+const { UPLOAD_DIR, PUBLIC_FILE } = require('./middleware/upload');
 
 
 const app = express();
@@ -49,22 +50,20 @@ app.use((req, res, next) => {
 
 app.use(express.json());
 app.use(require('./middleware/resolveTenant'));
-const path = require('path');
 
-app.get('/api/files/:filename', (req, res) => {
-  const filePath = path.join(__dirname, 'uploads', req.params.filename);
-  res.download(filePath, (err) => {
-    if (err) {
-      console.error('File download error:', err.message);
-      if (!res.headersSent) {
-        res.status(404).json({ message: 'File not found' });
-      }
-    }
-  });
-});
+// Public images only (profile photos, thumbnails, gallery). Proposal attachments
+// and funding reports need a login: see routes/files.js.
+app.use('/uploads', (req, res, next) => {
+  let name = '';
+  try {
+    name = decodeURIComponent(req.path.slice(1));
+  } catch { /* malformed address: falls through to 404 */ }
+  if (!PUBLIC_FILE.test(name)) return res.status(404).json({ message: 'File not found' });
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+}, express.static(UPLOAD_DIR));
 
-app.use('/uploads', express.static('uploads'));
-
+app.use('/api/files', require('./routes/files'));
 app.use('/api/auth', authRoutes);
 app.use('/api/institutions', require('./routes/institutions'));
 app.use('/api/superadmin', require('./routes/superadmin'));

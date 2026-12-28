@@ -6,7 +6,7 @@ mongoose.plugin((schema) => {
   if (schema.path('slug') && schema.path('shortName')) return; // Institution schema
 
   schema.add({
-    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Institution', index: true },
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Institution', index: true, immutable: true },
   });
 
   const scope = function () {

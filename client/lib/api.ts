@@ -944,6 +944,23 @@ export function fileUrl(filename?: string) {
     : "";
 }
 
+// Proposal attachments and funding reports are private, so they are fetched with the login token
+export async function downloadFile(filename: string, saveAs: string, token: string) {
+  const res = await fetch(`${API_BASE}/files/${encodeURIComponent(filename)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || "Failed to download file");
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = saveAs;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 export interface StaffMember {
   _id: string;
   name: string;
